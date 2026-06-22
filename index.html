@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ha">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comité Koufayaoua 1 - PTT Fixed</title>
+    
+    <!-- Ably SDK domin sadarwa kai tsaye -->
+    <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+        body { background-color: #1a202c; color: white; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; padding: 20px 0; }
+        .app-container { width: 95%; max-width: 480px; text-align: center; background: #1e293b; padding: 20px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        
+        /* Shafen Login */
+        .login-screen { display: flex; flex-direction: column; gap: 15px; padding: 20px 10px; }
+        .login-screen h2 { color: #f56565; font-size: 22px; }
+        .login-screen input, .login-screen select { background: #2d3748; color: white; border: 1px solid #4a5568; padding: 12px; border-radius: 8px; font-size: 15px; width: 100%; }
+        .login-screen button { background: #2b6cb0; color: white; padding: 12px; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; }
+        
+        /* Babban Shafin App (A boye yake da farko) */
+        .main-app { display: none; }
+        
+        header h1 { color: #f56565; margin-bottom: 5px; font-size: 24px; }
+        header p { color: #cbd5e1; font-size: 13px; margin-bottom: 15px; font-weight: bold; }
+        
+        .status-panel { margin-bottom: 15px; padding: 8px; background: #2d3748; border-radius: 8px; font-size: 14px; text-align: left; }
+        .active { color: #48bb78; font-weight: bold; float: right; }
+
+        .map-section { margin-bottom: 15px; border-radius: 10px; overflow: hidden; border: 2px solid #4a5568; }
+        
+        .chat-box { height: 140px; background: #0f172a; border-radius: 8px; margin-bottom: 15px; padding: 10px; overflow-y: auto; text-align: left; font-size: 13px; border: 1px solid #334155; }
+        .chat-msg { margin-bottom: 6px; padding: 5px; border-radius: 4px; font-size: 12px; }
+        .msg-rubutu { background: #1e293b; border-left: 3px solid #319795; }
+        .msg-murya { background: #2d3748; border-left: 3px solid #ecc94b; color: #f6e05e; }
+        .msg-system { background: #1a202c; color: #a0aec0; font-style: italic; text-align: center; }
+
+        .ptt-container { margin-bottom: 15px; display: flex; justify-content: center; flex-direction: column; align-items: center; gap: 5px; }
+        .ptt-btn { width: 140px; height: 140px; border-radius: 50%; border: 6px solid #4a5568; background-color: #2b6cb0; color: white; font-weight: bold; font-size: 13px; cursor: pointer; box-shadow: 0 0 15px rgba(43, 108, 176, 0.5); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        .ptt-btn.speaking { background-color: #e53e3e !important; transform: scale(0.95); box-shadow: 0 0 35px rgba(229, 62, 62, 0.9); }
+
+        .report-section textarea { width: 100%; height: 45px; background: #2d3748; border: 1px solid #4a5568; border-radius: 8px; color: white; padding: 8px; font-size: 13px; resize: none; }
+        .report-section button { width: 100%; padding: 8px; background: #319795; border: none; color: white; border-radius: 8px; font-weight: bold; margin-top: 5px; cursor: pointer; font-size: 13px; }
+
+        .sos-btn { width: 100%; padding: 12px; background-color: #c53030; color: white; border: none; border-radius: 30px; font-weight: bold; font-size: 16px; cursor: pointer; margin-top: 10px; }
+        .sos-btn.playing { background-color: #d69e2e; animation: lumshewa 1s infinite alternate; }
+        @keyframes lumshewa { from { opacity: 1; } to { opacity: 0.6; } }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <!-- 1. SHAFIN LOGIN -->
+        <div class="login-screen" id="loginScreen">
+            <h2>Shiga Tsarin Tsaro</h2>
+            <p style="font-size:13px; color:#a0aec0;">Koufayaoua 1 (Tahoua)</p>
+            <hr style="border-color:#4a5568;">
+            <input type="text" id="loginSuna" placeholder="Sunanka na Jami'i">
+            <input type="tel" id="loginLamba" placeholder="Lambar Wayarka">
+            <input type="password" id="loginPin" placeholder="Lambar Sirri (PIN)">
+            <select id="loginMatsayi">
+                <option value="Jami'i">Jami'i (Patrol)</option>
+                <option value="Shugaba">Shugaban Yanki 👑</option>
+            </select>
+            <button id="loginBtn">SHIGA MANHAJA</button>
+        </div>
+
+        <!-- 2. BABBAN SHAFIN MANHAJA -->
+        <div class="main-app" id="mainApp">
+            <header>
+                <h1>Comité de Vigilance</h1>
+                <p>KOUFAYAOUA 1 — TAHOUA</p>
+            </header>
+
+            <div class="status-panel">
+                <p>Suna: <span id="userSuna" style="color:#f6ad55;">...</span></p>
+                <p>Lamba: <span id="userLamba" style="color:#cbd5e1;">...</span></p>
+                <span class="active" id="micStatus">Microphone: Kunna 🟢</span>
+            </div>
+
+            <div class="map-section">
+                <iframe id="liveMap" width="100%" height="180" frameborder="0" scrolling="no" src="https://www.openstreetmap.org/export/embed.html?bbox=5.2600%2C14.8900%2C5.2800%2C14.9100&amp;layer=mapnik"></iframe>
+            </div>
+
+            <div class="chat-box" id="chatBox">
+                <div class="chat-msg msg-system">Koufayaoua 1: An shiga dakin magana.</div>
+            </div>
+
+            <div class="ptt-container">
+                <button class="ptt-btn" id="pttButton">DANNA KA RIQE</button>
+                <span id="pttStateText" style="font-size:12px; color:#cbd5e1;">Babu Magana</span>
+            </div>
+
+            <div class="report-section">
+                <textarea id="reportText" placeholder="Rubuta sakon gaggawa anan..."></textarea>
+                <button id="sendReportBtn">Tura Saƙon Rubutu 📩</button>
+            </div>
+
+            <button class="sos-btn" id="sosButton">⚠️ SOS GAGGAWA</button>
+        </div>
+
+    </div>
+
+    <script>
+        const lambarShugabaGaske = "22790000000"; 
+        const halastatattu = { "1234": true, "0000": true, "2026": true };
+
+        const loginScreen = document.getElementById('loginScreen');
+        const mainApp = document.getElementById('mainApp');
+        const loginBtn = document.getElementById('loginBtn');
+        
+        let jamiizuna = "";
+        let jamiilamba = "";
+        let jamiimatsayi = "";
+
+        loginBtn.addEventListener('click', () => {
+            const suna = document.getElementById('loginSuna').value.trim();
+            const lamba = document.getElementById('loginLamba').value.trim();
+            const pin = document.getElementById('loginPin').value.trim();
+            const matsayi = document.getElementById('loginMatsayi').value;
+
+            if (suna === "" || lamba === "" || pin === "") {
+                alert("Don Allah cika komai!");
+                return;
+            }
+
+            if (halastatattu[pin]) {
+                jamiizuna = suna; jamiilamba = lamba; jamiimatsayi = matsayi;
+                document.getElementById('userSuna').innerText = `${suna} (${matsayi})`;
+                document.getElementById('userLamba').innerText = lamba;
+                loginScreen.style.display = 'none';
+                mainApp.style.display = 'block';
+                faraSadarwa(); 
+            } else {
+                alert("PIN ba daidai ba ne!");
+            }
+        });
+
+        function faraSadarwa() {
+            const pttButton = document.getElementById('pttButton');
+            const pttStateText = document.getElementById('pttStateText');
+            const sosButton = document.getElementById('sosButton');
+            const chatBox = document.getElementById('chatBox');
+            const reportText = document.getElementById('reportText');
+            const sendReportBtn = document.getElementById('sendReportBtn');
+            const liveMap = document.getElementById('liveMap');
+            const micStatus = document.getElementById('micStatus');
+
+            let audioContext;
+            let processor;
+            let input;
+            let globalStream;
+            let audioBufferQueue = [];
+            let isRecording = false;
+
+            const ably = new Ably.Realtime('xV_w_A.gqf0AA:bXy60KqA9YV79P8C7Xv-M_1E_X9-PmsxU3490v_X9M8');
+            const channel = ably.channels.get('koufayaoua1-net');
+
+            // Karbar Saƙonni
+            channel.subscribe('sako', (message) => {
+                const data = message.data;
+                const sabonSako = document.createElement('div');
+                
+                if (data.nauyi === 'murya') {
+                    sabonSako.className = 'chat-msg msg-murya';
+                    sabonSako.innerHTML = `<b>[${data.matsayi}] ${data.hanyar}:</b> 🎙️ [Saƙon Murya]`;
+                    
+                    let audio = new Audio(data.audioData);
+                    audio.play().catch(e => console.log("Kunna murya error: ", e));
+                } else {
+                    sabonSako.className = 'chat-msg msg-rubutu';
+                    sabonSako.innerHTML = `<b>[${data.matsayi}] ${data.hanyar}:</b> ${data.sako}`;
+                }
+                chatBox.appendChild(sabonSako);
+                chatBox.scrollTop = chatBox.scrollHeight;
+            });
+
+            // TURA LOCATION (GPS)
+            function turaGPS() {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition((position) => {
+                        channel.publish('location', { 
+                            jamii: jamiizuna, matsayi: jamiimatsayi,
+                            lat: position.coords.latitude, lon: position.coords.longitude 
+                        });
+                    }, null, { enableHighAccuracy: true });
+                }
+            }
+            setInterval(turaGPS, 12000); turaGPS();
+
+            // SAKON RUBUTU
+            sendReportBtn.addEventListener('click', () => {
+                let text = reportText.value.trim();
+                if(text !== "") {
+                    channel.publish('sako', { hanyar: jamiizuna, matsayi: jamiimatsayi, sako: text, nauyi: 'rubutu' });
+                    reportText.value = "";
+                }
+            });
+
+            // INKAFFAFFEN TSARIN PTT (AUDIO CONTEXT RECORDING - UNIVERSAL FIX)
+            navigator.mediaDevices.getUserMedia({ audio: true })
+            .then(stream => {
+                globalStream = stream;
+                micStatus.innerText = "Microphone: A shirye 🟢";
+            }).catch(err => {
+                micStatus.innerText = "Babu Izinin Mic 🔴";
+                alert("Don Allah ka ba app din izinin amfani da Microphone dinka!");
+            });
+
+            function startRecording() {
+                if (isRecording) return;
+                isRecording = true;
+                audioBufferQueue = [];
+
+                audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+                input = audioContext.createMediaStreamSource(globalStream);
+                
+                // Yin amfani da ScriptProcessor domin kowace waya ta dauka kai tsaye
+                processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+                processor.onaudioprocess = function(e) {
+                    if (!isRecording) return;
+                    const left = e.inputBuffer.getChannelData(0);
+                    audioBufferQueue.push(new Float32Array(left));
+                };
+
+                input.connect(processor);
+                processor.connect(audioContext.destination);
+
+                pttButton.classList.add('speaking');
+                pttButton.innerText = "YANA RIKODIN...";
+                pttStateText.innerText = "Suna jinka, magana kawai...";
+                if (navigator.vibrate) navigator.vibrate(50);
+            }
+
+            function stopRecording() {
+                if (!isRecording) return;
+                isRecording = false;
+
+                pttButton.classList.remove('speaking');
+                pttButton.innerText = "DANNA KA RIQE";
+                pttStateText.innerText = "Ana tura saƙon murya...";
+
+                if (processor && input) {
+                    processor.disconnect();
+                    input.disconnect();
+                }
+                if (audioContext) audioContext.close();
+
+                // Hadawa da tura sauti a matsayin WAV base64
+                let wavBlob = exportWAV(audioBufferQueue, 16000);
+                let reader = new FileReader();
+                reader.readAsDataURL(wavBlob);
+                reader.onloadend = function() {
+                    channel.publish('sako', { 
+                        hanyar: jamiizuna, matsayi: jamiimatsayi,
+                        nauyi: 'murya', audioData: reader.result 
+                    });
+                    pttStateText.innerText = "An tura saƙon murya lafiya.";
+                };
+            }
+
+            // Lambobin hada tsarin WAV
+            function exportWAV(buffers, sampleRate) {
+                let buffer = flattenArray(buffers);
+                let audioBuffer = new ArrayBuffer(44 + buffer.length * 2);
+                let view = new DataView(audioBuffer);
+                writeString(view, 0, 'RIFF');
+                view.setUint32(4, 36 + buffer.length * 2, true);
+                writeString(view, 8, 'WAVE');
+                writeString(view, 12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, 1, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * 2, true);
+                view.setUint16(32, 2, true);
+                view.setUint16(34, 16, true);
+                writeString(view, 36, 'data');
+                view.setUint32(40, buffer.length * 2, true);
+                floatTo16BitPCM(view, 44, buffer);
+                return new Blob([view], { type: 'audio/wav' });
+            }
+
+            function flattenArray(channelBuffer) {
+                let result = new Float32Array(channelBuffer.reduce((acc, b) => acc + b.length, 0));
+                let offset = 0;
+                for (let i = 0; i < channelBuffer.length; i++) {
+                    result.set(channelBuffer[i], offset); offset += channelBuffer[i].length;
+                }
+                return result;
+            }
+
+            function floatTo16BitPCM(output, offset, input) {
+                for (let i = 0; i < input.length; i++, offset += 2) {
+                    let s = Math.max(-1, Math.min(1, input[i]));
+                    output.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                }
+            }
+
+            function writeString(view, offset, string) {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            }
+
+            // Daura mabuɗan latsawa (Domin Touch screen da Mouse)
+            pttButton.addEventListener('touchstart', (e) => { e.preventDefault(); startRecording(); });
+            pttButton.addEventListener('touchend', (e) => { e.preventDefault(); stopRecording(); });
+            pttButton.addEventListener('mousedown', startRecording);
+            pttButton.addEventListener('mouseup', stopRecording);
+
+            // SOS ALARM
+            let isSirenPlaying = false; let alarmInterval;
+            sosButton.addEventListener('click', () => {
+                if (!isSirenPlaying) {
+                    isSirenPlaying = true; sosButton.innerText = "🛑 KASHE ALARM"; sosButton.classList.add('playing');
+                    if (navigator.geolocation) {
+                        navigator.geolocation.getCurrentPosition((position) => {
+                            let link = `https://maps.google.com/?q=${position.coords.latitude},${position.coords.longitude}`;
+                            window.location.href = `sms:${lambarShugabaGaske}?body=${encodeURIComponent(`⚠️ SOS ⚠️\nDaga: ${jamiizuna}\nTaswira: ${link}`)}`;
+                        });
+                    }
+                } else {
+                    isSirenPlaying = false; sosButton.innerText = "⚠️ SOS GAGGAWA"; sosButton.classList.remove('playing');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
